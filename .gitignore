@@ -1,0 +1,6 @@
+.venv/
+.superpowers/
+build/
+dist/
+__pycache__/
+assets/
