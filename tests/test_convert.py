@@ -1,8 +1,10 @@
+import gzip
 import hashlib
 import os
 import re
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -374,3 +376,33 @@ class TestHelpers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDescribeFailure(unittest.TestCase):
+    def test_messages(self):
+        from sumo.convert import describe_failure
+
+        cases = [
+            (LiveRunningError("x"), "Close Ableton Live first."),
+            (gzip.BadGzipFile("Not a gzipped file"), "Not a valid Ableton Live set (.als)."),
+            (EOFError("truncated"), "Not a valid Ableton Live set (.als)."),
+            (zlib.error("bad data"), "Not a valid Ableton Live set (.als)."),
+            (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"), "Not a valid Ableton Live set (.als)."),
+            (ValueError("Track 9 is not an audio track"), "Track 9 is not an audio track"),
+            (OSError(28, "No space left on device", "C:/p/song (mono).als"),
+             "Cannot write C:/p/song (mono).als: No space left on device"),
+            (OSError("boom"), "Cannot write files: OSError"),
+        ]
+        for error, expected in cases:
+            with self.subTest(error=repr(error)):
+                self.assertEqual(describe_failure(error), expected)
+
+    def test_corrupt_set_raises_a_describable_error(self):
+        from sumo.convert import describe_failure
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "song.als"
+            bad.write_bytes(b"not gzip at all")
+            with self.assertRaises((OSError, EOFError, ValueError)) as caught:
+                convert(bad, [1], Path(tmp) / "out", live_running=lambda: False)
+            self.assertEqual(describe_failure(caught.exception), "Not a valid Ableton Live set (.als).")

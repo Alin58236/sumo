@@ -1,4 +1,6 @@
+import gzip
 import os
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +27,22 @@ class Result:
 
 class LiveRunningError(RuntimeError):
     pass
+
+
+UNREADABLE_SET_ERRORS = (gzip.BadGzipFile, EOFError, zlib.error, UnicodeDecodeError)
+FAILURES = (LiveRunningError, ValueError, OSError, EOFError, zlib.error)
+
+
+def describe_failure(error: BaseException) -> str:
+    if isinstance(error, LiveRunningError):
+        return "Close Ableton Live first."
+    if isinstance(error, UNREADABLE_SET_ERRORS):
+        return "Not a valid Ableton Live set (.als)."
+    if isinstance(error, OSError):
+        reason = error.strerror or error.__class__.__name__
+        target = error.filename or "files"
+        return f"Cannot write {target}: {reason}"
+    return str(error)
 
 
 _KEPT_MESSAGES = {
