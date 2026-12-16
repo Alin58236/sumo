@@ -1,0 +1,136 @@
+name: Release
+
+# Push a tag such as v1.0.0 (or v1.0.0-rc1). The tag's base version must match sumo.__version__.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Check tag matches sumo.__version__
+        id: version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          BASE="${VERSION%%-*}"
+          CODE_VERSION="$(python -c 'import sumo; print(sumo.__version__)')"
+          if [ "$BASE" != "$CODE_VERSION" ]; then
+            echo "::error::Tag $TAG does not match sumo.__version__ $CODE_VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Run tests
+        run: python -m unittest discover -s tests -t .
+      - name: Build the app
+        run: pyinstaller --noconfirm --clean sumo.spec
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found after install" }
+      - name: Compile installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\windows\Sumo.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+      - name: Smoke test (install, launch, uninstall; launch the portable exe)
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $setup = (Resolve-Path "dist\Sumo-$env:VERSION-Windows-Setup.exe").Path
+          $quiet = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+          $dir = Join-Path $env:RUNNER_TEMP "sumo-app"
+          $app = Join-Path $dir "Sumo.exe"
+          $shortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "Sumo.lnk"
+
+          function Assert-StaysUp($exe) {
+            $process = Start-Process -FilePath $exe -PassThru
+            Start-Sleep -Seconds 8
+            if ($process.HasExited) { throw "$exe exited on startup with code $($process.ExitCode)" }
+            taskkill /T /F /PID $process.Id | Out-Null
+          }
+
+          function Wait-ForRemoval($path) {
+            for ($i = 0; $i -lt 60; $i++) {
+              if (-not (Test-Path $path)) { return }
+              Start-Sleep -Seconds 1
+            }
+            throw "$path still exists after uninstall"
+          }
+
+          Start-Process -FilePath $setup -ArgumentList ($quiet + "/SP-", "/DIR=`"$dir`"", "/TASKS=desktopicon") -Wait
+          if (-not (Test-Path $app)) { throw "Sumo.exe missing after install: $app" }
+          if (-not (Test-Path $shortcut)) { throw "Desktop shortcut missing after install: $shortcut" }
+          Assert-StaysUp $app
+
+          Start-Process -FilePath (Join-Path $dir "unins000.exe") -ArgumentList $quiet -Wait
+          Wait-ForRemoval $app
+          Wait-ForRemoval $shortcut
+
+          Assert-StaysUp (Resolve-Path "dist\Sumo-Portable.exe").Path
+      - name: Name the release files
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Move-Item "dist\Sumo-$env:VERSION-Windows-Setup.exe" release\
+          Move-Item dist\Sumo-Portable.exe "release\Sumo-$env:VERSION-Windows-Portable.exe"
+      - name: Fill in the release notes template
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > release/release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.windows.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      # --notes is prepended to GitHub's generated changelog.
+      - name: Create draft release
+        run: |
+          set -euo pipefail
+          PRERELEASE=""
+          case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft $PRERELEASE \
+            --title "Sumo v$VERSION" \
+            --generate-notes --notes "$(cat release/release-notes.md)" \
+            "release/Sumo-$VERSION-Windows-Setup.exe" \
+            "release/Sumo-$VERSION-Windows-Portable.exe"

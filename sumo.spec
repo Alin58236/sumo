@@ -27,12 +27,27 @@ a = Analysis(
 a.binaries = [b for b in a.binaries if "opengl32sw" not in b[0].lower()]
 
 pyz = PYZ(a.pure)
-exe = EXE(
+
+portable = EXE(
     pyz,
     a.scripts,
     a.binaries,
     a.datas,
     [],
+    name="Sumo-Portable",
+    debug=False,
+    strip=False,
+    upx=False,
+    console=False,
+    icon="sumo/gui/sumo.ico",
+)
+
+# The installer ships this unpacked build: it starts faster than the single-file exe.
+installed = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
     name="Sumo",
     debug=False,
     strip=False,
@@ -40,3 +55,4 @@ exe = EXE(
     console=False,
     icon="sumo/gui/sumo.ico",
 )
+COLLECT(installed, a.binaries, a.datas, strip=False, upx=False, name="Sumo")
