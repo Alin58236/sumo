@@ -3,7 +3,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFontDatabase, QIcon, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFontDatabase, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -31,6 +31,8 @@ RESIZE_MARGIN = 6
 CORNER_RADIUS = 12
 BORDER_COLOR = "#e7e5e4"
 CARD_COLOR = "#fafaf9"
+WORDMARK_HEIGHT = 26
+WORDMARK_SCALE = 3
 RESIZE_CURSORS = {
     Qt.LeftEdge: Qt.SizeHorCursor,
     Qt.RightEdge: Qt.SizeHorCursor,
@@ -56,6 +58,12 @@ def load_stylesheet() -> str:
 
 def load_app_icon() -> QIcon:
     return QIcon(str(_resource_dir() / "sumo.ico"))
+
+
+def load_wordmark() -> QPixmap:
+    pixmap = QPixmap(str(_resource_dir() / "wordmark.png"))
+    pixmap.setDevicePixelRatio(WORDMARK_SCALE)
+    return pixmap
 
 
 def load_fonts() -> None:
@@ -158,8 +166,10 @@ class TitleBar(QWidget):
         self.setObjectName("titleBar")
         self.setAttribute(Qt.WA_StyledBackground, True)
 
-        heading = QLabel("Sumo")
+        heading = QLabel()
         heading.setObjectName("heading")
+        heading.setPixmap(load_wordmark())
+        heading.setAccessibleName("Sumo")
         subtitle = QLabel("Pick tracks; clips keep every setting.")
         subtitle.setObjectName("subtitle")
         for label in (heading, subtitle):

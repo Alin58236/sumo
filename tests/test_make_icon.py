@@ -6,15 +6,17 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtGui import QFontDatabase
+from PySide6.QtWidgets import QApplication
 
-from tools.make_icon import ICON_SIZES, draw_icon, write_ico
+from sumo.gui.window import WORDMARK_HEIGHT, WORDMARK_SCALE
+from tools.make_icon import ICON_SIZES, draw_icon, draw_wordmark, write_ico
 
 
 class TestMakeIcon(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QGuiApplication.instance() or QGuiApplication([])
+        cls.app = QApplication.instance() or QApplication([])
         font_file = Path(__file__).resolve().parents[1] / "sumo" / "gui" / "fonts" / "Montserrat-Regular.ttf"
         QFontDatabase.addApplicationFont(str(font_file))
 
@@ -46,6 +48,19 @@ class TestMakeIcon(unittest.TestCase):
             if image.pixelColor(x, y).green() > image.pixelColor(x, y).red() + 40
         ]
         self.assertEqual(greens, [])
+
+    def test_wordmark_is_dark_text_on_transparent_at_display_scale(self):
+        image = draw_wordmark("Montserrat")
+
+        self.assertEqual(image.height(), WORDMARK_HEIGHT * WORDMARK_SCALE)
+        self.assertGreater(image.width(), image.height())
+        self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+        dark = any(
+            image.pixelColor(x, y).alpha() > 200 and image.pixelColor(x, y).lightness() < 60
+            for x in range(0, image.width(), 2)
+            for y in range(0, image.height(), 2)
+        )
+        self.assertTrue(dark)
 
     def test_ico_lists_every_size_as_png(self):
         with tempfile.TemporaryDirectory() as tmp:

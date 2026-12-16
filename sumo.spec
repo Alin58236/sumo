@@ -6,6 +6,7 @@ a = Analysis(
     datas=[
         ("sumo/gui/style.qss", "sumo/gui"),
         ("sumo/gui/sumo.ico", "sumo/gui"),
+        ("sumo/gui/wordmark.png", "sumo/gui"),
         ("sumo/gui/fonts", "sumo/gui/fonts"),
     ],
     hiddenimports=[],

@@ -39,11 +39,6 @@ QMainWindow, #root {
     color: #ffffff;
 }
 
-#heading {
-    font-size: 21px;
-    font-weight: 600;
-}
-
 #subtitle {
     color: #78716c;
     font-size: 13px;

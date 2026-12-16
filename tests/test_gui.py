@@ -14,7 +14,15 @@ from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication, QLabel
 
 from sumo.convert import Result
-from sumo.gui.window import CORNER_RADIUS, MainWindow, edges_at, load_app_icon, load_fonts, load_stylesheet
+from sumo.gui.window import (
+    CORNER_RADIUS,
+    WORDMARK_HEIGHT,
+    MainWindow,
+    edges_at,
+    load_app_icon,
+    load_fonts,
+    load_stylesheet,
+)
 from sumo.gui.worker import ConvertWorker
 from tests.fixtures import make_set, make_wav
 
@@ -309,6 +317,14 @@ class TestMainWindow(unittest.TestCase):
 
         self.assertIn("Montserrat", QFontDatabase.families())
         self.assertIn('font-family: "Montserrat"', load_stylesheet())
+
+    def test_heading_is_the_wordmark_image(self):
+        window = self.make_window()
+        heading = window.findChild(QLabel, "heading")
+
+        self.assertFalse(heading.pixmap().isNull())
+        self.assertEqual(heading.sizeHint().height(), WORDMARK_HEIGHT)
+        self.assertEqual(heading.accessibleName(), "Sumo")
 
     def test_app_icon_is_bundled_with_all_sizes(self):
         icon = load_app_icon()
